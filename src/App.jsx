@@ -6,6 +6,7 @@ import InfoPanel from "./components/InfoPanel.jsx";
 // Step 0 is the welcome view; steps 1..9 pick the Sun..Neptune.
 const STEPS = ["Welcome", ...BODIES.map((b) => b.name)];
 const TOTAL = STEPS.length;
+const SPEEDS = [1, 5, 20];
 
 function stepFromHash() {
   const i = STEPS.findIndex((n) => `#${n.toLowerCase()}` === window.location.hash);
@@ -14,6 +15,8 @@ function stepFromHash() {
 
 export default function App() {
   const [step, setStep] = useState(stepFromHash);
+  const [speed, setSpeed] = useState(1);
+  const [paused, setPaused] = useState(false);
 
   const next = useCallback(() => setStep((s) => (s + 1) % TOTAL), []);
   const prev = useCallback(() => setStep((s) => Math.max(0, s - 1)), []);
@@ -28,6 +31,11 @@ export default function App() {
     const onKey = (e) => {
       if (e.key === "ArrowRight") next();
       if (e.key === "ArrowLeft") prev();
+      // Space pauses, unless a button has focus (then Space presses that button).
+      if (e.key === " " && e.target.tagName !== "BUTTON") {
+        e.preventDefault();
+        setPaused((p) => !p);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -52,8 +60,28 @@ export default function App() {
       </header>
 
       <main className="scene">
-        <SolarSystem3D selected={step - 1} onSelect={(i) => setStep(i + 1)} />
-        <div className="hint">Drag to turn · scroll or pinch to zoom</div>
+        <SolarSystem3D selected={step - 1} onSelect={(i) => setStep(i + 1)} speed={paused ? 0 : speed} />
+        <div className="time-controls" role="group" aria-label="Orbit speed">
+          <button
+            className="time-btn"
+            onClick={() => setPaused((p) => !p)}
+            aria-label={paused ? "Play orbits" : "Pause orbits"}
+            title={paused ? "Play (Space)" : "Pause (Space)"}
+          >
+            {paused ? "▶" : "❚❚"}
+          </button>
+          {SPEEDS.map((s) => (
+            <button
+              key={s}
+              className={`time-btn${!paused && speed === s ? " active" : ""}`}
+              onClick={() => { setSpeed(s); setPaused(false); }}
+              aria-pressed={!paused && speed === s}
+            >
+              {s}×
+            </button>
+          ))}
+        </div>
+        <div className="hint">Drag to turn · scroll or pinch to zoom · Space to pause</div>
         <a className="credit" href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noreferrer">
           Planet images: Solar System Scope, CC BY 4.0
         </a>

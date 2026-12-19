@@ -64,7 +64,7 @@ const atmosphereFragment = /* glsl */ `
   }
 `;
 
-export default function Earth({ radius, spin, dimmed, onClick, hover, surfaceRef }) {
+export default function Earth({ radius, spin, dimmed, onClick, hover, surfaceRef, sim }) {
   const day = useMap("2k_earth_daymap.jpg");
   const night = useMap("2k_earth_nightmap.jpg");
   const clouds = useMap("2k_earth_clouds.jpg", { color: false });
@@ -96,7 +96,7 @@ export default function Earth({ radius, spin, dimmed, onClick, hover, surfaceRef
     const target = dimmed ? 0.55 : 1;
     surface.uniforms.dim.value += (target - surface.uniforms.dim.value) * Math.min(1, dt * 4);
     atmosphere.uniforms.dim.value = surface.uniforms.dim.value;
-    cloudLayer.current.rotation.y += dt * spin * 0.15; // clouds drift slowly over the ground
+    cloudLayer.current.rotation.y += sim.current.dt * spin * 0.15; // clouds drift slowly over the ground
   });
 
   return (

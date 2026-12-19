@@ -1,11 +1,14 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Html, Loader, OrbitControls, Stars, useTexture } from "@react-three/drei";
+import { Bloom, EffectComposer, ToneMapping } from "@react-three/postprocessing";
+import { ToneMappingMode } from "postprocessing";
 import * as THREE from "three";
 import { BODIES } from "../data.js";
 import { glowTexture, ringTexture } from "./textures.js";
 import { ALL_TEXTURES, useMap } from "./useMap.js";
 import Earth from "./Earth.jsx";
+import AsteroidBelt from "./AsteroidBelt.jsx";
 
 // Start downloading every image straight away rather than planet by planet.
 ALL_TEXTURES.forEach((f) => useTexture.preload(`${import.meta.env.BASE_URL}textures/${f}`));
@@ -40,14 +43,18 @@ const speedOf = (p) => (Math.PI * 2) / (p.period * SLOWDOWN);
 const ease = (dt, rate = 4) => 1 - Math.exp(-dt * rate);
 
 // ---------- Sun ----------
-function Sun({ picked, dimmed, onSelect }) {
+// The Sun's colour goes above 1 (white) so that it, and nothing else, triggers the bloom glow.
+const SUN_BRIGHT = new THREE.Color(1.9, 1.6, 1.3);
+const SUN_DIM = new THREE.Color(1.1, 0.85, 0.6);
+
+function Sun({ picked, dimmed, onSelect, sim }) {
   const map = useMap("2k_sun.jpg");
   const mesh = useRef();
   const scale = useRef(1);
   useFrame((_, dt) => {
     scale.current += ((picked ? 1.5 : 1) - scale.current) * ease(dt);
     mesh.current.scale.setScalar(scale.current);
-    mesh.current.rotation.y += dt * 0.05;
+    mesh.current.rotation.y += sim.current.dt * 0.05;
   });
 
   return (
@@ -55,14 +62,11 @@ function Sun({ picked, dimmed, onSelect }) {
       <group ref={mesh}>
         <mesh onClick={(e) => { e.stopPropagation(); onSelect(0); }} {...hoverCursor}>
           <sphereGeometry args={[SUN_RADIUS, 64, 64]} />
-          <meshBasicMaterial map={map} color={dimmed ? "#c9a070" : "#ffffff"} toneMapped={false} />
+          <meshBasicMaterial map={map} color={dimmed ? SUN_DIM : SUN_BRIGHT} toneMapped={false} />
         </mesh>
-        <sprite scale={[SUN_RADIUS * 3.4, SUN_RADIUS * 3.4, 1]}>
-          <spriteMaterial map={glowTexture()} color="#ffd27a" transparent opacity={0.9}
-            blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
-        </sprite>
-        <sprite scale={[SUN_RADIUS * 7, SUN_RADIUS * 7, 1]}>
-          <spriteMaterial map={glowTexture()} color="#ff9a2a" transparent opacity={0.8}
+        {/* A soft halo; the bloom effect adds the bright glow. */}
+        <sprite scale={[SUN_RADIUS * 4, SUN_RADIUS * 4, 1]}>
+          <spriteMaterial map={glowTexture()} color="#ff9a2a" transparent opacity={0.35}
             blending={THREE.AdditiveBlending} depthWrite={false} />
         </sprite>
       </group>
@@ -89,7 +93,7 @@ function OrbitLine({ radius, picked, dimmed }) {
       <lineBasicMaterial
         color={picked ? "#ffcf5c" : "#ffffff"}
         transparent
-        opacity={picked ? 0.75 : dimmed ? 0.07 : 0.16}
+        opacity={picked ? 0.7 : dimmed ? 0.04 : 0.09}
       />
     </line>
   );
@@ -133,7 +137,7 @@ function RingMesh({ inner, outer, texture }) {
 }
 
 // ---------- Planet ----------
-function Planet({ planet, index, picked, dimmed, onSelect, registry, startAngle }) {
+function Planet({ planet, index, picked, dimmed, onSelect, registry, startAngle, sim }) {
   const look = LOOK[planet.name];
   const orbitRadius = radiusOf(planet);
   const orbitGroup = useRef();
@@ -147,9 +151,9 @@ function Planet({ planet, index, picked, dimmed, onSelect, registry, startAngle 
     registry.current[index] = body.current;
   }, [registry, index]);
 
-  useFrame(({ clock }, dt) => {
-    orbitGroup.current.rotation.y = startAngle + clock.elapsedTime * speedOf(planet);
-    surface.current.rotation.y += dt * look.spin;
+  useFrame((_, dt) => {
+    orbitGroup.current.rotation.y = startAngle + sim.current.t * speedOf(planet);
+    surface.current.rotation.y += sim.current.dt * look.spin;
 
     scale.current += ((picked ? PICKED_SCALE : 1) - scale.current) * ease(dt);
     body.current.scale.setScalar(scale.current);
@@ -166,13 +170,14 @@ function Planet({ planet, index, picked, dimmed, onSelect, registry, startAngle 
             <group rotation={[0, 0, THREE.MathUtils.degToRad(look.tilt)]}>
               {planet.name === "Earth" ? (
                 <Earth radius={look.radius} spin={look.spin} dimmed={dimmed} onClick={select}
-                  hover={hoverCursor} surfaceRef={surface} />
+                  hover={hoverCursor} surfaceRef={surface} sim={sim} />
               ) : (
                 <TexturedSphere radius={look.radius} file={look.map} dimmed={dimmed} onClick={select}
                   surfaceRef={surface} />
               )}
               {look.ring && <Ring {...look.ring} inner={look.radius * look.ring.inner} outer={look.radius * look.ring.outer} />}
             </group>
+            {planet.name === "Earth" && <Moon earthRadius={look.radius} dimmed={dimmed} sim={sim} />}
           </group>
           <group ref={label} position={[0, -look.radius - 0.7, 0]}>
             <Html center className={`label3d${picked ? " picked" : ""}${dimmed ? " dimmed" : ""}`} zIndexRange={[10, 0]}>
@@ -183,6 +188,36 @@ function Planet({ planet, index, picked, dimmed, onSelect, registry, startAngle 
       </group>
     </group>
   );
+}
+
+// ---------- Moon ----------
+// Not to scale: the real Moon is about 30 Earth widths away, which would put it off screen.
+function Moon({ earthRadius, dimmed, sim }) {
+  const map = useMap("2k_moon.jpg");
+  const orbit = useRef();
+  useFrame(() => {
+    orbit.current.rotation.y = sim.current.t * 0.9;
+  });
+  return (
+    <group ref={orbit} rotation={[0, 0, THREE.MathUtils.degToRad(5)]}>
+      {/* The same face always points at Earth, as with the real Moon. */}
+      <mesh position={[earthRadius * 2.2, 0, 0]} rotation={[0, Math.PI, 0]}>
+        <sphereGeometry args={[earthRadius * 0.27, 32, 32]} />
+        <meshStandardMaterial map={map} roughness={1} color={dimmed ? "#8a8a8a" : "#ffffff"} />
+      </mesh>
+    </group>
+  );
+}
+
+// ---------- Simulation clock ----------
+// Planets move by this clock rather than real time, so the orbits can be paused or sped up.
+// It must be mounted before anything that reads it, so it updates first each frame.
+function SimClock({ sim, speed }) {
+  useFrame((_, dt) => {
+    sim.current.dt = Math.min(dt, 0.1) * speed;
+    sim.current.t += sim.current.dt;
+  });
+  return null;
 }
 
 function TexturedSphere({ radius, file, dimmed, onClick, surfaceRef }) {
@@ -273,8 +308,9 @@ function CameraRig({ selected, registry }) {
 }
 
 // ---------- Whole scene ----------
-export default function SolarSystem3D({ selected, onSelect }) {
+export default function SolarSystem3D({ selected, onSelect, speed = 1 }) {
   const registry = useRef([]);
+  const sim = useRef({ t: 0, dt: 0 });
   const [startAngles] = useState(() => PLANETS.map(() => Math.random() * Math.PI * 2));
   const anyPicked = selected >= 0;
 
@@ -285,6 +321,7 @@ export default function SolarSystem3D({ selected, onSelect }) {
       dpr={[1, 2]}
       onPointerMissed={() => (document.body.style.cursor = "")}
     >
+      <SimClock sim={sim} speed={speed} />
       <color attach="background" args={["#05060d"]} />
       <ambientLight intensity={0.06} />
       <pointLight position={[0, 0, 0]} intensity={3.4} decay={0} color="#fff6ea" />
@@ -292,7 +329,8 @@ export default function SolarSystem3D({ selected, onSelect }) {
 
       <Suspense fallback={null}>
       <Backdrop />
-      <Sun picked={selected === 0} dimmed={anyPicked && selected !== 0} onSelect={onSelect} />
+      <Sun picked={selected === 0} dimmed={anyPicked && selected !== 0} onSelect={onSelect} sim={sim} />
+      <AsteroidBelt inner={ORBIT_SCALE * 0.48} outer={ORBIT_SCALE * 0.53} sim={sim} dimmed={anyPicked} />
       {PLANETS.map((p, i) => (
         <Planet
           key={p.name}
@@ -303,12 +341,18 @@ export default function SolarSystem3D({ selected, onSelect }) {
           onSelect={onSelect}
           registry={registry}
           startAngle={startAngles[i]}
+          sim={sim}
         />
       ))}
       </Suspense>
 
       <OrbitControls makeDefault enablePan={false} minDistance={4} maxDistance={140} enableDamping />
       <CameraRig selected={selected} registry={registry} />
+
+      <EffectComposer>
+        <Bloom mipmapBlur luminanceThreshold={1} luminanceSmoothing={0.15} intensity={0.7} radius={0.6} />
+        <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+      </EffectComposer>
     </Canvas>
     <Loader dataInterpolation={(p) => `Loading planets ${p.toFixed(0)}%`} />
     </>

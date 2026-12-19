@@ -5,6 +5,9 @@ A one-page 3D solar system built with React, Vite and three.js (via React Three 
 - **Next / Prev**, the dots, the arrow keys, or swiping step through Sun → Neptune
 - Click any planet to pick it straight away
 - Drag to turn the view, scroll or pinch to zoom
+- Pause or speed up the orbits (1×, 5×, 20×) with the buttons, or press Space to pause
+
+Also in the scene: Earth's Moon, the asteroid belt between Mars and Jupiter, and a bloom glow on the Sun.
 - Each planet has its own link, e.g. `#saturn`
 
 ## Run it
