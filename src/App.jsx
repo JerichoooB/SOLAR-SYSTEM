@@ -1,32 +1,30 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BODIES } from "./data.js";
 import Starfield from "./components/Starfield.jsx";
-import Overview from "./components/Overview.jsx";
-import BodySlide from "./components/BodySlide.jsx";
+import SolarSystem from "./components/SolarSystem.jsx";
+import InfoPanel from "./components/InfoPanel.jsx";
 
-const NAMES = ["Overview", ...BODIES.map((b) => b.name)];
-const TOTAL = NAMES.length;
+// Step 0 is the welcome view; steps 1..9 pick the Sun..Neptune.
+const STEPS = ["Welcome", ...BODIES.map((b) => b.name)];
+const TOTAL = STEPS.length;
 
-function indexFromHash() {
-  const i = NAMES.findIndex((n) => `#${n.toLowerCase()}` === window.location.hash);
+function stepFromHash() {
+  const i = STEPS.findIndex((n) => `#${n.toLowerCase()}` === window.location.hash);
   return i > 0 ? i : 0;
 }
 
 export default function App() {
-  const [current, setCurrent] = useState(indexFromHash);
+  const [step, setStep] = useState(stepFromHash);
 
-  const goTo = useCallback((i) => {
-    if (i >= 0 && i < TOTAL) setCurrent(i);
-  }, []);
-  const next = useCallback(() => setCurrent((c) => (c === TOTAL - 1 ? 0 : c + 1)), []);
-  const prev = useCallback(() => setCurrent((c) => Math.max(0, c - 1)), []);
+  const next = useCallback(() => setStep((s) => (s + 1) % TOTAL), []);
+  const prev = useCallback(() => setStep((s) => Math.max(0, s - 1)), []);
 
-  // Keep the URL in sync so a page can be linked to directly.
   useEffect(() => {
-    window.history.replaceState(null, "", `#${NAMES[current].toLowerCase()}`);
-  }, [current]);
+    const { pathname, search } = window.location;
+    const hash = step === 0 ? "" : `#${STEPS[step].toLowerCase()}`;
+    window.history.replaceState(null, "", pathname + search + hash);
+  }, [step]);
 
-  // Arrow keys.
   useEffect(() => {
     const onKey = (e) => {
       if (e.key === "ArrowRight") next();
@@ -42,12 +40,11 @@ export default function App() {
   const onTouchEnd = (e) => {
     if (touchX.current === null) return;
     const dx = e.changedTouches[0].clientX - touchX.current;
-    if (Math.abs(dx) > 60) dx < 0 ? goTo(current + 1) : prev();
+    if (Math.abs(dx) > 60) (dx < 0 ? next : prev)();
     touchX.current = null;
   };
 
-  const slideClass = (i) => `slide${i === current ? " active" : ""}${i < current ? " left" : ""}`;
-  const isLast = current === TOTAL - 1;
+  const isLast = step === TOTAL - 1;
 
   return (
     <div className="app" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
@@ -55,35 +52,37 @@ export default function App() {
 
       <header className="topbar">
         <div className="brand">☉ The Solar System</div>
-        <div className="counter">{current + 1} / {TOTAL}</div>
       </header>
 
-      <main id="stage">
-        <Overview className={slideClass(0)} onSelect={goTo} />
-        {BODIES.map((b, i) => (
-          <BodySlide key={b.name} body={b} className={slideClass(i + 1)} />
-        ))}
+      <main className="scene">
+        <SolarSystem selected={step - 1} onSelect={(i) => setStep(i + 1)} />
       </main>
 
-      <nav className="controls">
-        <button className="nav-btn" onClick={prev} disabled={current === 0}>
-          ← Prev
-        </button>
-        <div className="dots">
-          {NAMES.map((n, i) => (
-            <button
-              key={n}
-              className={`dot${i === current ? " active" : ""}`}
-              title={n}
-              aria-label={`Go to ${n}`}
-              onClick={() => goTo(i)}
-            />
-          ))}
-        </div>
-        <button className="nav-btn primary" onClick={next}>
-          {isLast ? "Back to start ↺" : `Next: ${NAMES[current + 1]} →`}
-        </button>
-      </nav>
+      <aside className="panel">
+        <InfoPanel body={BODIES[step - 1]} />
+
+        <nav className="controls">
+          <div className="dots">
+            {STEPS.map((n, i) => (
+              <button
+                key={n}
+                className={`dot${i === step ? " active" : ""}`}
+                title={n}
+                aria-label={`Go to ${n}`}
+                onClick={() => setStep(i)}
+              />
+            ))}
+          </div>
+          <div className="buttons">
+            <button className="nav-btn" onClick={prev} disabled={step === 0}>
+              ← Prev
+            </button>
+            <button className="nav-btn primary" onClick={next}>
+              {isLast ? "Back to start ↺" : `Next: ${STEPS[step + 1]} →`}
+            </button>
+          </div>
+        </nav>
+      </aside>
     </div>
   );
 }

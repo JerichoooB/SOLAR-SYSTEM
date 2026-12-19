@@ -1,10 +1,10 @@
 # The Solar System
 
-A React + Vite site that tours the solar system one page at a time: an animated overview first, then the Sun and each of the eight planets with key facts.
+A one-page React + Vite site: the eight planets orbit the Sun the whole time, and each press of **Next** picks the next body. The picked planet grows and glows on its orbit while the others fade back, and a side panel shows its description and key facts.
 
-- **Next / Prev** buttons, the dots, arrow keys, or swiping move between pages
-- Click any planet on the overview to jump straight to it
-- Each page has its own link, e.g. `#saturn`
+- **Next / Prev**, the dots, the arrow keys, or swiping step through Sun → Neptune
+- Click any planet to pick it straight away
+- Each planet has its own link, e.g. `#saturn`
 
 ## Run it
 
