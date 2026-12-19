@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BODIES } from "./data.js";
-import Starfield from "./components/Starfield.jsx";
-import SolarSystem from "./components/SolarSystem.jsx";
+import SolarSystem3D from "./three/SolarSystem3D.jsx";
 import InfoPanel from "./components/InfoPanel.jsx";
 
 // Step 0 is the welcome view; steps 1..9 pick the Sun..Neptune.
@@ -34,7 +33,7 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [next, prev]);
 
-  // Swipe on touch screens.
+  // Swipe on the info panel (on the 3D view, a drag turns the camera instead).
   const touchX = useRef(null);
   const onTouchStart = (e) => (touchX.current = e.touches[0].clientX);
   const onTouchEnd = (e) => {
@@ -47,18 +46,17 @@ export default function App() {
   const isLast = step === TOTAL - 1;
 
   return (
-    <div className="app" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-      <Starfield />
-
+    <div className="app">
       <header className="topbar">
         <div className="brand">☉ The Solar System</div>
       </header>
 
       <main className="scene">
-        <SolarSystem selected={step - 1} onSelect={(i) => setStep(i + 1)} />
+        <SolarSystem3D selected={step - 1} onSelect={(i) => setStep(i + 1)} />
+        <div className="hint">Drag to turn · scroll or pinch to zoom</div>
       </main>
 
-      <aside className="panel">
+      <aside className="panel" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         <InfoPanel body={BODIES[step - 1]} />
 
         <nav className="controls">

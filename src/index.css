@@ -20,8 +20,6 @@ body {
 }
 button { font: inherit; color: inherit; }
 
-#stars { position: fixed; inset: 0; z-index: 0; }
-
 /* ---------- Layout: scene on the left, panel on the right ---------- */
 .app {
   position: relative; z-index: 1;
@@ -35,84 +33,26 @@ button { font: inherit; color: inherit; }
   font-weight: 700; letter-spacing: 0.04em;
 }
 .scene {
-  display: grid; place-items: center;
-  min-width: 0; min-height: 0;
-  padding: 40px;
-}
-
-/* ---------- Orrery ---------- */
-.orrery {
   position: relative;
-  width: min(calc(100vh - 80px), calc(100vw - var(--panel-w) - 80px));
-  aspect-ratio: 1;
+  min-width: 0; min-height: 0;
 }
-.orbit {
-  position: absolute; top: 50%; left: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.13);
-  border-radius: 50%;
-  transform: translate(-50%, -50%);
-  animation: spin linear infinite;
-  pointer-events: none;
-  transition: border-color var(--grow);
-}
-.orbit.picked { border-color: rgba(255, 207, 92, 0.55); z-index: 3; }
 
-/* A zero-size point at the top of the orbit ring that the planet hangs on. */
-.upright {
-  position: absolute; top: 0; left: 50%;
-  width: 0; height: 0;
-  animation: spin-back linear infinite;
-}
-@keyframes spin { from { transform: translate(-50%, -50%) rotate(0); } to { transform: translate(-50%, -50%) rotate(360deg); } }
-@keyframes spin-back { to { transform: rotate(-360deg); } }
-
-.planet, .sun {
-  position: absolute; top: 0; left: 0;
-  border: none; padding: 0; border-radius: 50%;
-  transform: translate(-50%, -50%);
-  cursor: pointer;
-  pointer-events: auto;
-  transition: width var(--grow), height var(--grow), opacity var(--grow), box-shadow var(--grow), filter var(--grow);
-}
-.planet:focus-visible, .sun:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-.planet:hover:not(.picked) { box-shadow: 0 0 0 3px rgba(255, 255, 255, .5); }
-
-.shade { /* night side, so planets look round */
-  position: absolute; inset: 0; border-radius: 50%;
-  background: radial-gradient(circle at 30% 30%, transparent 35%, rgba(0, 0, 0, .65) 85%);
-  pointer-events: none;
-}
-.ring {
-  position: absolute; top: 50%; left: 50%;
-  border-radius: 50%;
-  transform: translate(-50%, -50%) rotate(-14deg) scaleY(.3);
-  pointer-events: none;
-}
-.ring.tilted { transform: translate(-50%, -50%) rotate(82deg) scaleY(.22); }
-
-.label {
-  position: absolute; top: 100%; left: 50%;
-  transform: translate(-50%, 6px);
+/* ---------- 3D labels and hint ---------- */
+.scene canvas { touch-action: none; }
+.label3d {
   font-size: 11px; color: var(--muted); white-space: nowrap;
+  text-shadow: 0 1px 3px #000;
+  user-select: none;
+  transition: font-size .4s, color .4s, opacity .4s;
+}
+.label3d span { cursor: pointer; }
+.label3d.picked { font-size: 15px; font-weight: 600; color: var(--text); }
+.label3d.dimmed { opacity: .45; }
+.hint {
+  position: absolute; left: 28px; bottom: 20px;
+  font-size: 12px; color: var(--muted); opacity: .7;
   pointer-events: none;
-  transition: font-size var(--grow), color var(--grow);
 }
-.picked > .label { font-size: 15px; font-weight: 600; color: var(--text); }
-
-.sun {
-  top: 50%; left: 50%;
-  width: 9%; height: 9%;
-  box-shadow: 0 0 30px 8px rgba(255, 170, 40, .55);
-  z-index: 2;
-}
-.sun.picked { width: 17%; height: 17%; box-shadow: 0 0 70px 24px rgba(255, 170, 40, .65), 0 0 140px 50px rgba(255, 120, 0, .25); }
-
-.planet.picked { box-shadow: 0 0 24px 6px rgba(255, 255, 255, .22); }
-
-/* When something is picked, everything else steps back. */
-.has-pick .planet:not(.picked) { opacity: .45; }
-.has-pick .sun:not(.picked) { filter: brightness(.75); }
-.has-pick .orbit:not(.picked) { border-color: rgba(255, 255, 255, .07); }
 
 /* ---------- Panel ---------- */
 .panel {
@@ -161,17 +101,12 @@ button { font: inherit; color: inherit; }
 
 /* ---------- Phone: scene on top, panel underneath ---------- */
 @media (max-width: 860px) {
-  .app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
-  .scene { padding: 52px 12px 10px; }
-  .orrery { width: min(94vw, 50vh); }
-  .orbit:not(.picked) .label { display: none; }
-  .sun .label { display: none; }
+  .app { grid-template-columns: 1fr; grid-template-rows: 52vh 1fr; }
+  .label3d:not(.picked) { display: none; }
+  .hint { left: 18px; bottom: 10px; }
   .panel { border-left: none; border-top: 1px solid var(--border); }
   .info { padding: 20px 18px 12px; }
   .info h2 { font-size: 2rem; }
   .controls { padding: 12px 18px 18px; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .orbit, .upright { animation-duration: 600s !important; }
-}
