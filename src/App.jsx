@@ -54,6 +54,9 @@ export default function App() {
       <main className="scene">
         <SolarSystem3D selected={step - 1} onSelect={(i) => setStep(i + 1)} />
         <div className="hint">Drag to turn · scroll or pinch to zoom</div>
+        <a className="credit" href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noreferrer">
+          Planet images: Solar System Scope, CC BY 4.0
+        </a>
       </main>
 
       <aside className="panel" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>

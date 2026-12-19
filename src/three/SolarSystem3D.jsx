@@ -1,9 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Html, OrbitControls, Stars } from "@react-three/drei";
+import { Html, Loader, OrbitControls, Stars, useTexture } from "@react-three/drei";
 import * as THREE from "three";
 import { BODIES } from "../data.js";
-import { glowTexture, planetTexture, ringTexture } from "./textures.js";
+import { glowTexture, ringTexture } from "./textures.js";
+import { ALL_TEXTURES, useMap } from "./useMap.js";
+import Earth from "./Earth.jsx";
+
+// Start downloading every image straight away rather than planet by planet.
+ALL_TEXTURES.forEach((f) => useTexture.preload(`${import.meta.env.BASE_URL}textures/${f}`));
 
 const [, ...PLANETS] = BODIES;
 
@@ -14,18 +19,18 @@ const SUN_RADIUS = 2.4;
 const OVERVIEW = new THREE.Vector3(0, 26, 44);
 
 // Look of each planet in 3D. radius is in scene units; tilt is axial tilt in degrees;
-// spin is how fast it turns on its axis.
+// spin is how fast it turns on its axis; map is its image in public/textures.
 const LOOK = {
-  Mercury: { radius: 0.35, tilt: 0, spin: 0.2 },
-  Venus:   { radius: 0.6, tilt: 177, spin: 0.1 },
-  Earth:   { radius: 0.64, tilt: 23, spin: 0.8 },
-  Mars:    { radius: 0.48, tilt: 25, spin: 0.8 },
-  Jupiter: { radius: 1.4, tilt: 3, spin: 1.6 },
-  Saturn:  { radius: 1.2, tilt: 27, spin: 1.5,
-             ring: { inner: 1.35, outer: 2.4, stops: [[0, "rgba(200,180,140,0)"], [0.06, "rgba(225,205,160,.9)"], [0.46, "rgba(180,155,110,.6)"], [0.5, "rgba(60,50,40,.2)"], [0.53, "rgba(235,215,170,.85)"], [0.95, "rgba(210,190,150,.6)"], [1, "rgba(210,190,150,0)"]] } },
-  Uranus:  { radius: 0.9, tilt: 98, spin: 1.0,
-             ring: { inner: 1.5, outer: 1.75, stops: [[0, "rgba(200,240,245,0)"], [0.5, "rgba(200,240,245,.45)"], [1, "rgba(200,240,245,0)"]] } },
-  Neptune: { radius: 0.88, tilt: 28, spin: 1.1 },
+  Mercury: { radius: 0.35, tilt: 0, spin: 0.2, map: "2k_mercury.jpg" },
+  Venus:   { radius: 0.6, tilt: 177, spin: 0.1, map: "2k_venus_atmosphere.jpg" },
+  Earth:   { radius: 0.64, tilt: 23, spin: 0.5 },
+  Mars:    { radius: 0.48, tilt: 25, spin: 0.5, map: "2k_mars.jpg" },
+  Jupiter: { radius: 1.4, tilt: 3, spin: 1.0, map: "2k_jupiter.jpg" },
+  Saturn:  { radius: 1.2, tilt: 27, spin: 0.9, map: "2k_saturn.jpg",
+             ring: { inner: 1.2, outer: 2.3, file: "2k_saturn_ring_alpha.png" } },
+  Uranus:  { radius: 0.9, tilt: 98, spin: 0.7, map: "2k_uranus.jpg",
+             ring: { inner: 1.6, outer: 1.72, stops: [[0, "rgba(200,240,245,0)"], [0.5, "rgba(200,240,245,.18)"], [1, "rgba(200,240,245,0)"]] } },
+  Neptune: { radius: 0.88, tilt: 28, spin: 0.7, map: "2k_neptune.jpg" },
 };
 
 const radiusOf = (p) => p.orbit * ORBIT_SCALE;
@@ -36,6 +41,7 @@ const ease = (dt, rate = 4) => 1 - Math.exp(-dt * rate);
 
 // ---------- Sun ----------
 function Sun({ picked, dimmed, onSelect }) {
+  const map = useMap("2k_sun.jpg");
   const mesh = useRef();
   const scale = useRef(1);
   useFrame((_, dt) => {
@@ -49,9 +55,13 @@ function Sun({ picked, dimmed, onSelect }) {
       <group ref={mesh}>
         <mesh onClick={(e) => { e.stopPropagation(); onSelect(0); }} {...hoverCursor}>
           <sphereGeometry args={[SUN_RADIUS, 64, 64]} />
-          <meshBasicMaterial map={planetTexture("Sun")} color={dimmed ? "#c9a070" : "#ffffff"} />
+          <meshBasicMaterial map={map} color={dimmed ? "#c9a070" : "#ffffff"} toneMapped={false} />
         </mesh>
-        <sprite scale={[SUN_RADIUS * 6, SUN_RADIUS * 6, 1]}>
+        <sprite scale={[SUN_RADIUS * 3.4, SUN_RADIUS * 3.4, 1]}>
+          <spriteMaterial map={glowTexture()} color="#ffd27a" transparent opacity={0.9}
+            blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+        </sprite>
+        <sprite scale={[SUN_RADIUS * 7, SUN_RADIUS * 7, 1]}>
           <spriteMaterial map={glowTexture()} color="#ff9a2a" transparent opacity={0.8}
             blending={THREE.AdditiveBlending} depthWrite={false} />
         </sprite>
@@ -86,7 +96,21 @@ function OrbitLine({ radius, picked, dimmed }) {
 }
 
 // ---------- Ring (Saturn, Uranus) ----------
-function Ring({ inner, outer, stops }) {
+// Saturn's ring is a photo strip (file); Uranus's faint ring is drawn in code (stops).
+function Ring(props) {
+  return props.file ? <PhotoRing {...props} /> : <DrawnRing {...props} />;
+}
+
+function PhotoRing({ inner, outer, file }) {
+  return <RingMesh inner={inner} outer={outer} texture={useMap(file)} />;
+}
+
+function DrawnRing({ inner, outer, stops }) {
+  const texture = useMemo(() => ringTexture(stops), [stops]);
+  return <RingMesh inner={inner} outer={outer} texture={texture} />;
+}
+
+function RingMesh({ inner, outer, texture }) {
   const geometry = useMemo(() => {
     const g = new THREE.RingGeometry(inner, outer, 128, 1);
     // Map the texture across the ring (inner edge → outer edge) instead of across a square.
@@ -99,11 +123,11 @@ function Ring({ inner, outer, stops }) {
     }
     return g;
   }, [inner, outer]);
-  const texture = useMemo(() => ringTexture(stops), [stops]);
 
   return (
     <mesh geometry={geometry} rotation={[-Math.PI / 2, 0, 0]}>
-      <meshStandardMaterial map={texture} transparent side={THREE.DoubleSide} depthWrite={false} />
+      {/* Unlit: sunlight hits the rings almost edge-on, which would leave them nearly black. */}
+      <meshBasicMaterial map={texture} color="#ffffff" transparent side={THREE.DoubleSide} depthWrite={false} />
     </mesh>
   );
 }
@@ -117,6 +141,7 @@ function Planet({ planet, index, picked, dimmed, onSelect, registry, startAngle 
   const surface = useRef();
   const scale = useRef(1);
   const label = useRef();
+  const select = (e) => { e.stopPropagation(); onSelect(index); };
 
   useEffect(() => {
     registry.current[index] = body.current;
@@ -139,11 +164,13 @@ function Planet({ planet, index, picked, dimmed, onSelect, registry, startAngle 
         <group position={[orbitRadius, 0, 0]}>
           <group ref={body}>
             <group rotation={[0, 0, THREE.MathUtils.degToRad(look.tilt)]}>
-              <mesh ref={surface} onClick={(e) => { e.stopPropagation(); onSelect(index); }} {...hoverCursor}>
-                <sphereGeometry args={[look.radius, 48, 48]} />
-                <meshStandardMaterial map={planetTexture(planet.name)} roughness={0.9} metalness={0}
-                  color={dimmed ? "#8a8a8a" : "#ffffff"} />
-              </mesh>
+              {planet.name === "Earth" ? (
+                <Earth radius={look.radius} spin={look.spin} dimmed={dimmed} onClick={select}
+                  hover={hoverCursor} surfaceRef={surface} />
+              ) : (
+                <TexturedSphere radius={look.radius} file={look.map} dimmed={dimmed} onClick={select}
+                  surfaceRef={surface} />
+              )}
               {look.ring && <Ring {...look.ring} inner={look.radius * look.ring.inner} outer={look.radius * look.ring.outer} />}
             </group>
           </group>
@@ -158,6 +185,27 @@ function Planet({ planet, index, picked, dimmed, onSelect, registry, startAngle 
   );
 }
 
+function TexturedSphere({ radius, file, dimmed, onClick, surfaceRef }) {
+  const map = useMap(file);
+  return (
+    <mesh ref={surfaceRef} onClick={onClick} {...hoverCursor}>
+      <sphereGeometry args={[radius, 64, 64]} />
+      <meshStandardMaterial map={map} roughness={1} metalness={0} color={dimmed ? "#8a8a8a" : "#ffffff"} />
+    </mesh>
+  );
+}
+
+// ---------- Milky Way backdrop ----------
+function Backdrop() {
+  const map = useMap("2k_stars_milky_way.jpg");
+  return (
+    <mesh>
+      <sphereGeometry args={[900, 64, 64]} />
+      <meshBasicMaterial map={map} side={THREE.BackSide} color="#7a7a7a" depthWrite={false} toneMapped={false} />
+    </mesh>
+  );
+}
+
 const hoverCursor = {
   onPointerOver: (e) => { e.stopPropagation(); document.body.style.cursor = "pointer"; },
   onPointerOut: () => { document.body.style.cursor = ""; },
@@ -165,16 +213,22 @@ const hoverCursor = {
 
 // ---------- Camera ----------
 // Follows the picked body and flies in close after each pick. Drag and scroll still work.
+const UP = new THREE.Vector3(0, 1, 0);
+const SIDE_ANGLE = THREE.MathUtils.degToRad(40); // view the planet a little off the Sun's line
+const ELEVATION = 0.45;                          // and from a little above its orbit
+
 function CameraRig({ selected, registry }) {
   const controls = useThree((s) => s.controls);
   const camera = useThree((s) => s.camera);
   const flyingUntil = useRef(0);
+  const lastAngle = useRef(null);
   const target = useMemo(() => new THREE.Vector3(), []);
-  const step = useMemo(() => new THREE.Vector3(), []);
   const offset = useMemo(() => new THREE.Vector3(), []);
+  const wanted = useMemo(() => new THREE.Vector3(), []);
 
   useEffect(() => {
-    flyingUntil.current = performance.now() + 2200;
+    flyingUntil.current = performance.now() + 2500;
+    lastAngle.current = null;
   }, [selected]);
 
   useFrame((_, dt) => {
@@ -183,19 +237,36 @@ function CameraRig({ selected, registry }) {
     if (obj) obj.getWorldPosition(target);
     else target.set(0, 0, 0);
 
-    // Slide the camera along with the target so the view keeps its angle.
-    step.subVectors(target, controls.target).multiplyScalar(ease(dt, 5));
-    controls.target.add(step);
-    camera.position.add(step);
+    offset.subVectors(camera.position, controls.target);
+
+    // Turn the view with the planet as it orbits, so the side we are looking at stays the same.
+    if (obj) {
+      const angle = Math.atan2(target.x, target.z);
+      if (lastAngle.current !== null) offset.applyAxisAngle(UP, angle - lastAngle.current);
+      lastAngle.current = angle;
+    }
 
     if (performance.now() < flyingUntil.current) {
       let distance = OVERVIEW.length();
       if (selected === 0) distance = 20;
       else if (selected > 0) distance = LOOK[BODIES[selected].name].radius * PICKED_SCALE * 6 + 6;
-      offset.subVectors(camera.position, controls.target);
-      offset.setLength(offset.length() + (distance - offset.length()) * ease(dt, 3));
-      camera.position.copy(controls.target).add(offset);
+
+      // Swing round to the planet's sunlit side (or back to the overview angle).
+      if (obj) {
+        wanted.copy(target).negate().setY(0).normalize().applyAxisAngle(UP, SIDE_ANGLE);
+        wanted.y = ELEVATION;
+      } else {
+        wanted.copy(OVERVIEW);
+      }
+      wanted.normalize();
+      const length = offset.length();
+      offset.normalize().lerp(wanted, ease(dt, 2.5)).normalize();
+      offset.multiplyScalar(length + (distance - length) * ease(dt, 3));
     }
+
+    // Glide the focus point onto the target, keeping the camera at the same offset from it.
+    controls.target.lerp(target, ease(dt, 5));
+    camera.position.copy(controls.target).add(offset);
     controls.update();
   });
   return null;
@@ -208,16 +279,19 @@ export default function SolarSystem3D({ selected, onSelect }) {
   const anyPicked = selected >= 0;
 
   return (
+    <>
     <Canvas
       camera={{ position: OVERVIEW.toArray(), fov: 45, near: 0.1, far: 2000 }}
       dpr={[1, 2]}
       onPointerMissed={() => (document.body.style.cursor = "")}
     >
       <color attach="background" args={["#05060d"]} />
-      <ambientLight intensity={0.2} />
-      <pointLight position={[0, 0, 0]} intensity={3.2} decay={0} color="#fff4e0" />
-      <Stars radius={300} depth={80} count={6000} factor={6} saturation={0} fade speed={0.6} />
+      <ambientLight intensity={0.06} />
+      <pointLight position={[0, 0, 0]} intensity={3.4} decay={0} color="#fff6ea" />
+      <Stars radius={300} depth={80} count={2500} factor={5} saturation={0} fade speed={0.6} />
 
+      <Suspense fallback={null}>
+      <Backdrop />
       <Sun picked={selected === 0} dimmed={anyPicked && selected !== 0} onSelect={onSelect} />
       {PLANETS.map((p, i) => (
         <Planet
@@ -231,9 +305,12 @@ export default function SolarSystem3D({ selected, onSelect }) {
           startAngle={startAngles[i]}
         />
       ))}
+      </Suspense>
 
       <OrbitControls makeDefault enablePan={false} minDistance={4} maxDistance={140} enableDamping />
       <CameraRig selected={selected} registry={registry} />
     </Canvas>
+    <Loader dataInterpolation={(p) => `Loading planets ${p.toFixed(0)}%`} />
+    </>
   );
 }
