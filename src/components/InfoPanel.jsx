@@ -1,3 +1,5 @@
+import { MOONS } from "../moons.js";
+
 export default function InfoPanel({ body }) {
   // `key` restarts the fade-in each time the planet changes.
   if (!body) {
@@ -30,6 +32,19 @@ export default function InfoPanel({ body }) {
           </div>
         ))}
       </div>
+      {MOONS[body.name] && (
+        <div className="moons">
+          <div className="k">{body.name === "Earth" ? "Moon shown" : "Major moons shown"}</div>
+          <div className="moon-list">
+            {MOONS[body.name].map((m) => (
+              <span className="moon-chip" key={m.name}>
+                <span className="moon-dot" style={{ background: m.color }} />
+                {m.name}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
       <p className="fact">
         <strong>Did you know?</strong> {body.fact}
       </p>

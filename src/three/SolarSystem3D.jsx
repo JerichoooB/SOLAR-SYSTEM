@@ -9,6 +9,7 @@ import { glowTexture, ringTexture } from "./textures.js";
 import { ALL_TEXTURES, useMap } from "./useMap.js";
 import Earth from "./Earth.jsx";
 import AsteroidBelt from "./AsteroidBelt.jsx";
+import { MOONS } from "../moons.js";
 
 // Start downloading every image straight away rather than planet by planet.
 ALL_TEXTURES.forEach((f) => useTexture.preload(`${import.meta.env.BASE_URL}textures/${f}`));
@@ -176,8 +177,17 @@ function Planet({ planet, index, picked, dimmed, onSelect, registry, startAngle,
                   surfaceRef={surface} />
               )}
               {look.ring && <Ring {...look.ring} inner={look.radius * look.ring.inner} outer={look.radius * look.ring.outer} />}
+              {/* Moons orbit over the planet's equator, so they share its tilt (Uranus's go round sideways). */}
+              {MOONS[planet.name] && planet.name !== "Earth" && (
+                <MoonSystem moons={MOONS[planet.name]} look={look} picked={picked} dimmed={dimmed} sim={sim} />
+              )}
             </group>
-            {planet.name === "Earth" && <Moon earthRadius={look.radius} dimmed={dimmed} sim={sim} />}
+            {/* Our Moon is the exception: its orbit lies close to Earth's path round the Sun, not Earth's equator. */}
+            {planet.name === "Earth" && (
+              <group rotation={[0, 0, THREE.MathUtils.degToRad(5)]}>
+                <MoonSystem moons={MOONS.Earth} look={look} picked={picked} dimmed={dimmed} sim={sim} />
+              </group>
+            )}
           </group>
           <group ref={label} position={[0, -look.radius - 0.7, 0]}>
             <Html center className={`label3d${picked ? " picked" : ""}${dimmed ? " dimmed" : ""}`} zIndexRange={[10, 0]}>
@@ -190,23 +200,60 @@ function Planet({ planet, index, picked, dimmed, onSelect, registry, startAngle,
   );
 }
 
-// ---------- Moon ----------
-// Not to scale: the real Moon is about 30 Earth widths away, which would put it off screen.
-function Moon({ earthRadius, dimmed, sim }) {
+// ---------- Moons ----------
+// Not to scale: real moons orbit much further out (our Moon is about 30 Earth widths away),
+// which would put them off screen. Here they are spaced evenly just outside the planet,
+// or outside its rings. Inner moons go round faster, as real ones do.
+function MoonSystem({ moons, look, picked, dimmed, sim }) {
   const map = useMap("2k_moon.jpg");
-  const orbit = useRef();
-  useFrame(() => {
-    orbit.current.rotation.y = sim.current.t * 0.9;
-  });
-  return (
-    <group ref={orbit} rotation={[0, 0, THREE.MathUtils.degToRad(5)]}>
-      {/* The same face always points at Earth, as with the real Moon. */}
-      <mesh position={[earthRadius * 2.2, 0, 0]} rotation={[0, Math.PI, 0]}>
-        <sphereGeometry args={[earthRadius * 0.27, 32, 32]} />
-        <meshStandardMaterial map={map} roughness={1} color={dimmed ? "#8a8a8a" : "#ffffff"} />
-      </mesh>
-    </group>
+  const orbits = useRef([]);
+  const r = look.radius;
+  const first = look.ring?.file ? (look.ring.outer + 0.35) * r : 2.1 * r;
+  const step = (moons.length >= 5 ? 0.42 : 0.62) * r;
+
+  const layout = useMemo(
+    () =>
+      moons.map((m, i) => {
+        const distance = first + i * step;
+        return {
+          ...m,
+          distance,
+          radius: Math.max(m.size * r, 0.035),
+          speed: 0.9 * Math.pow(first / distance, 1.5) * (m.retro ? -1 : 1),
+          start: i * 2.4, // spread the moons round their orbits
+          incline: THREE.MathUtils.degToRad(((i * 37) % 7) - 3), // a few degrees, varied
+          tint: new THREE.Color(m.color),
+        };
+      }),
+    [moons, first, step, r]
   );
+
+  useFrame(() => {
+    layout.forEach((m, i) => {
+      if (orbits.current[i]) orbits.current[i].rotation.y = m.start + sim.current.t * m.speed;
+    });
+  });
+
+  return layout.map((m, i) => (
+    <group key={m.name} rotation={[m.incline, 0, 0]}>
+      <group ref={(el) => (orbits.current[i] = el)}>
+        {/* Each moon keeps the same face toward its planet, as most real moons do. */}
+        <mesh position={[m.distance, 0, 0]} rotation={[0, Math.PI, 0]} raycast={() => null}>
+          <sphereGeometry args={[m.radius, 32, 32]} />
+          <meshStandardMaterial
+            map={m.smooth ? null : map}
+            roughness={1}
+            color={dimmed ? m.tint.clone().multiplyScalar(0.55) : m.tint}
+          />
+        </mesh>
+        {picked && (
+          <Html center position={[m.distance, -m.radius - 0.18, 0]} className="label3d moon" zIndexRange={[9, 0]}>
+            {m.name}
+          </Html>
+        )}
+      </group>
+    </group>
+  ));
 }
 
 // ---------- Simulation clock ----------
@@ -330,7 +377,8 @@ export default function SolarSystem3D({ selected, onSelect, speed = 1 }) {
       <Suspense fallback={null}>
       <Backdrop />
       <Sun picked={selected === 0} dimmed={anyPicked && selected !== 0} onSelect={onSelect} sim={sim} />
-      <AsteroidBelt inner={ORBIT_SCALE * 0.48} outer={ORBIT_SCALE * 0.53} sim={sim} dimmed={anyPicked} />
+      <AsteroidBelt inner={ORBIT_SCALE * 0.48} outer={ORBIT_SCALE * 0.53} sim={sim} dimmed={anyPicked}
+        hidden={selected >= BODIES.findIndex((b) => b.name === "Jupiter")} />
       {PLANETS.map((p, i) => (
         <Planet
           key={p.name}

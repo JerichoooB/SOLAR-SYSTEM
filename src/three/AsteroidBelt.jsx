@@ -6,9 +6,12 @@ const COUNT = 1800;
 
 // The main asteroid belt between Mars and Jupiter: a couple of thousand small rocks,
 // drawn in one go as instances of the same shape.
-export default function AsteroidBelt({ inner, outer, sim, dimmed }) {
+// `hidden` fades it out: when the camera is out by an outer planet looking back toward
+// the Sun, the belt sits right in front of the camera and reads as clutter round the planet.
+export default function AsteroidBelt({ inner, outer, sim, dimmed, hidden }) {
   const mesh = useRef();
   const group = useRef();
+  const material = useRef();
 
   const rocks = useMemo(() => {
     // Seeded, so the belt looks the same on every visit.
@@ -39,15 +42,18 @@ export default function AsteroidBelt({ inner, outer, sim, dimmed }) {
   }, [rocks]);
 
   // The belt turns slowly, between Mars's and Jupiter's speeds.
-  useFrame(() => {
+  useFrame((_, dt) => {
     group.current.rotation.y = sim.current.t * 0.06;
+    const m = material.current;
+    m.opacity += ((hidden ? 0 : 1) - m.opacity) * Math.min(1, dt * 3);
+    group.current.visible = m.opacity > 0.01;
   });
 
   return (
     <group ref={group}>
       <instancedMesh ref={mesh} args={[undefined, undefined, COUNT]} raycast={() => null}>
         <icosahedronGeometry args={[1, 0]} />
-        <meshStandardMaterial color={dimmed ? "#5a534b" : "#8f857a"} roughness={1} flatShading />
+        <meshStandardMaterial ref={material} color={dimmed ? "#5a534b" : "#8f857a"} roughness={1} flatShading transparent />
       </instancedMesh>
     </group>
   );

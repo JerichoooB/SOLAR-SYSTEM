@@ -7,7 +7,7 @@ A one-page 3D solar system built with React, Vite and three.js (via React Three 
 - Drag to turn the view, scroll or pinch to zoom
 - Pause or speed up the orbits (1×, 5×, 20×) with the buttons, or press Space to pause
 
-Also in the scene: Earth's Moon, the asteroid belt between Mars and Jupiter, and a bloom glow on the Sun.
+Also in the scene: the major moons of every planet that has them (22 in all, listed in `src/moons.js`), the asteroid belt between Mars and Jupiter, and a bloom glow on the Sun.
 - Each planet has its own link, e.g. `#saturn`
 
 ## Run it

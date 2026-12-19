@@ -48,6 +48,7 @@ button { font: inherit; color: inherit; }
 .label3d span { cursor: pointer; }
 .label3d.picked { font-size: 15px; font-weight: 600; color: var(--text); }
 .label3d.dimmed { opacity: .45; }
+.label3d.moon { font-size: 10px; opacity: .8; }
 .hint {
   position: absolute; left: 28px; bottom: 20px;
   font-size: 12px; color: var(--muted); opacity: .7;
@@ -55,7 +56,7 @@ button { font: inherit; color: inherit; }
 }
 
 .time-controls {
-  position: absolute; top: 14px; right: 20px; z-index: 5;
+  position: absolute; top: 14px; right: 20px; z-index: 20; /* above the 3D labels */
   display: flex; gap: 4px; padding: 4px;
   background: rgba(18, 22, 40, .7); border: 1px solid var(--border); border-radius: 999px;
   backdrop-filter: blur(8px);
@@ -96,6 +97,16 @@ button { font: inherit; color: inherit; }
 .stat { background: rgba(255, 255, 255, .04); border: 1px solid var(--border); border-radius: 12px; padding: 9px 12px; }
 .stat .k { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
 .stat .v { font-size: 1rem; font-weight: 600; margin-top: 3px; }
+.moons { margin-bottom: 18px; }
+.moons .k { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; margin-bottom: 8px; }
+.moon-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.moon-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 10px; border-radius: 999px;
+  background: rgba(255, 255, 255, .04); border: 1px solid var(--border);
+  font-size: 12.5px;
+}
+.moon-dot { width: 8px; height: 8px; border-radius: 50%; box-shadow: inset -2px -2px 3px rgba(0,0,0,.45); }
 .fact { border-left: 3px solid var(--accent); padding-left: 12px; line-height: 1.5; font-size: .95rem; }
 
 /* ---------- Controls ---------- */
@@ -124,11 +135,12 @@ button { font: inherit; color: inherit; }
 /* ---------- Phone: scene on top, panel underneath ---------- */
 @media (max-width: 860px) {
   .app { grid-template-columns: 1fr; grid-template-rows: 52vh 1fr; }
-  .label3d:not(.picked) { display: none; }
+  .label3d:not(.picked):not(.moon) { display: none; }
   .hint { left: 18px; bottom: 10px; }
-  .credit { right: 12px; bottom: 10px; font-size: 10px; }
+  .credit { right: 12px; bottom: 52px; font-size: 10px; }
   .hint { display: none; }
-  .time-controls { top: 10px; right: 10px; }
+  .time-controls { top: auto; right: auto; left: 10px; bottom: 10px; }
+  .time-btn { min-width: 34px; padding: 5px 8px; font-size: 12px; }
   .panel { border-left: none; border-top: 1px solid var(--border); }
   .info { padding: 20px 18px 12px; }
   .info h2 { font-size: 2rem; }
